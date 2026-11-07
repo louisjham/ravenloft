@@ -12,6 +12,7 @@ import { getLegalTargets } from '../ui/TargetSelection';
 import { DataLoader } from '../../game/dataLoader';
 import { TileSystem } from '../../game/engine/TileSystem';
 import { ConditionSystem } from '../../game/engine/ConditionSystem';
+import { ConditionVisualizer3D } from './ConditionVisualizer3D';
 
 interface Monster3DProps {
   monster: Monster;
@@ -309,6 +310,7 @@ const Monster3DInner: React.FC<Monster3DProps> = ({ monster }) => {
             emissiveIntensity={isHoveredTarget ? 0.7 : 0}
           />
         </Cylinder>
+        <ConditionVisualizer3D conditions={monster.conditions} baseRadius={0.4} />
 
         {/* Diegetic Combat Target Banner (shown when hero hovers over monster) */}
         {isHoveredTarget && (

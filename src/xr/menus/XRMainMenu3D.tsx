@@ -7,6 +7,7 @@ import { useGameStore } from '../../store/gameStore';
 import { useUIStore } from '../../store/uiStore';
 import { playHapticProfile } from '../XRHaptics';
 import { DataLoader } from '../../game/dataLoader';
+import { SoundLibrary } from '../../audio/SoundLibrary';
 
 interface MenuButtonProps {
   text: string;
@@ -209,16 +210,19 @@ export const XRMainMenu3D: React.FC = () => {
 
   const handleToggleOpen = () => {
     playHapticProfile('click');
+    SoundLibrary.UI.screenTransition();
     setIsOpen((prev) => !prev);
   };
 
   const handleBeginAdventure = (_scenarioId: string = 'adventure_01') => {
+    SoundLibrary.UI.screenTransition();
     useUIStore.getState().setShowSetupScreen(true);
   };
 
   const handleQuickStart = () => {
     const dataLoader = DataLoader.getInstance();
     const heroes = dataLoader.getHeroes().map((h) => h.id);
+    SoundLibrary.UI.screenTransition();
     startNewGame('adventure_01', heroes);
     setTimeout(() => {
       const gs = useGameStore.getState().gameState;
@@ -231,6 +235,7 @@ export const XRMainMenu3D: React.FC = () => {
 
   const handleOpenUnboxing = () => {
     playHapticProfile('click');
+    SoundLibrary.UI.screenTransition();
     setIsUnboxingMode(true);
   };
 

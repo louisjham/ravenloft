@@ -3,43 +3,71 @@ import { GamePhase } from '../game/types';
 
 export class MusicSystem {
   private lastPhase: GamePhase | null = null;
+  private isCombat: boolean = false;
 
-  public updateMusicForState(phase: GamePhase, isBossActive: boolean) {
-    if (this.lastPhase === phase) return;
-    this.lastPhase = phase;
+  public setCombatActive(active: boolean) {
+    if (this.isCombat === active) return;
+    this.isCombat = active;
+    const manager = AudioManager.getInstance();
+    if (active) {
+      manager.startCombatMusic(400);
+    } else {
+      manager.stopCombatMusic(1200);
+    }
+  }
 
+  public updateMusicForState(phase: GamePhase, _isBossActive: boolean) {
     const manager = AudioManager.getInstance();
 
-    if (isBossActive) {
-      manager.playMusic('boss_theme');
+    if (phase === 'defeat') {
+      manager.playPartyDeathTheme();
+      this.lastPhase = phase;
       return;
     }
 
+    if (phase === 'victory') {
+      manager.playCombatWinFanfare();
+      this.lastPhase = phase;
+      return;
+    }
+
+    if (this.isCombat) {
+      // Combat music is currently active
+      return;
+    }
+
+    if (this.lastPhase === phase) return;
+    this.lastPhase = phase;
+
     switch (phase) {
       case 'setup':
-        manager.playMusic('main_theme');
+        // Opening Title - Spooky gothic orchestral
+        manager.playMusic('main_theme', 1000, 0.7);
         break;
-      case 'monster':
-        // Perhaps switch to a more tense version or layer
+      case 'hero':
+      case 'exploration':
+      case 'villain':
+      default:
+        // Exploration phase - background theme music constantly in the background
+        manager.playMusic('main_theme', 1500, 0.45);
         break;
       case 'end':
         manager.stopMusic(2000);
         break;
-      default:
-        // Default exploration music
-        break;
     }
   }
 
-  public triggerStinger(type: 'critical' | 'spawn' | 'victory') {
-    // Stingers are short musical punctuation marks
+  public triggerStinger(type: 'critical' | 'spawn' | 'victory' | 'defeat') {
     const manager = AudioManager.getInstance();
     switch (type) {
       case 'critical':
-        manager.playSound('spell_cast'); // Placeholder
+        manager.playSound('spell_cast');
         break;
       case 'victory':
-        // Play victory stinger
+        manager.playCombatWinFanfare();
+        break;
+      case 'defeat':
+        manager.playPartyDeathTheme();
         break;
     }
   }

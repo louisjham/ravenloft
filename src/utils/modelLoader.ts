@@ -1,5 +1,6 @@
 import { useGLTF } from '@react-three/drei';
 import { Group } from 'three';
+import { preloadAssets } from './assetPreloader';
 
 // Set to false to load actual GLB models from public/models
 export const DUMMY_MODE = false;
@@ -178,14 +179,6 @@ export function preloadModels() {
     console.log('[ModelLoader] DUMMY_MODE active, skipping model preload');
     return;
   }
-  const paths = (Object.values(MODELS) as (string | null)[])
-    .filter((path): path is string => typeof path === 'string');
-  console.log(`[ModelLoader] Preloading ${paths.length} models...`);
-  paths.forEach((path) => {
-    try {
-      useGLTF.preload(path);
-    } catch (err) {
-      console.warn(`[ModelLoader] Failed to preload model: ${path}`, err);
-    }
-  });
+  // Delegated to assetPreloader for prioritized, staggered scheduling on Meta Quest
+  preloadAssets();
 }

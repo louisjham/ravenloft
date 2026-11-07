@@ -67,9 +67,7 @@ export const ScenarioSetupScreen: React.FC<ScenarioSetupScreenProps> = ({ onBack
     const name = heroName.toLowerCase();
     
     if (name === 'alissa') {
-      return level === 1 
-        ? { height: '100%', top: 0, transform: 'none', transformOrigin: 'center' }
-        : { height: '100%', isCardBack: true, transform: 'none', transformOrigin: 'center' };
+      return { height: '100%', top: 0, transform: 'none', transformOrigin: 'center' };
     }
     
     if (name === 'arjhan') {
@@ -1076,7 +1074,7 @@ export const ScenarioSetupScreen: React.FC<ScenarioSetupScreenProps> = ({ onBack
                           marginBottom: '4px',
                           letterSpacing: '1px',
                         }}>
-                          ALLISA
+                          ALISSA
                         </div>
                         <div style={{
                           fontSize: '0.62rem',

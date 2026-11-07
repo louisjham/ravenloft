@@ -2,9 +2,11 @@ import { AudioManager } from './AudioManager';
 
 export const SoundLibrary = {
   UI: {
-    click: () => AudioManager.getInstance().playSound('click'),
+    click: () => AudioManager.getInstance().playClick(),
+    keypress: () => AudioManager.getInstance().playGothicKeypress(),
+    screenTransition: () => AudioManager.getInstance().playNavigationChime(),
     hover: () => AudioManager.getInstance().playSound('hover'),
-    error: () => AudioManager.getInstance().playSound('hover'), // Placeholder
+    error: () => AudioManager.getInstance().playSound('hover'),
   },
   Game: {
     tilePlace: () => AudioManager.getInstance().playSound('tile_place'),
@@ -13,9 +15,17 @@ export const SoundLibrary = {
     cardPlay: () => AudioManager.getInstance().playSound('card_play'),
   },
   Combat: {
-    hit: () => AudioManager.getInstance().playSound('sword_hit'),
-    spell: () => AudioManager.getInstance().playSound('spell_cast'),
+    metalWeaponHit: () => AudioManager.getInstance().playMetalWeaponHit(),
+    hit: (weaponType?: string) => AudioManager.getInstance().playHit(weaponType),
+    spell: (spellNameOrId?: string) => AudioManager.getInstance().playSpell(spellNameOrId),
     hurt: () => AudioManager.getInstance().playSound('hero_hurt'),
-    death: () => AudioManager.getInstance().playSound('monster_die'),
+    death: (monsterTypeOrName?: string) => AudioManager.getInstance().playMonsterDeath(monsterTypeOrName),
+  },
+  Music: {
+    startCombat: () => AudioManager.getInstance().startCombatMusic(),
+    endCombat: () => AudioManager.getInstance().stopCombatMusic(),
+    combatWin: () => AudioManager.getInstance().playCombatWinFanfare(),
+    partyDeath: () => AudioManager.getInstance().playPartyDeathTheme(),
+    ensureExploration: () => AudioManager.getInstance().playMusic('main_theme', 1500, 0.45),
   }
 };

@@ -24,7 +24,7 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
     }
 
     const hero = state.heroes.find(h => h.id === state.currentHeroId);
-    if (!hero) return;
+    if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
 
     const target = targetId ? [...state.heroes, ...state.monsters].find(e => e.id === targetId) || null : null;
     const result = await PowerSystem.usePowerAsync(hero, card, target, state);
@@ -39,13 +39,15 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
         card.id.startsWith('wizard_') ||
         card.id.startsWith('cleric_')
       ) {
-        SoundLibrary.Combat.spell();
+        SoundLibrary.Combat.spell(card.name || card.id);
       }
 
       const defeatedBefore = state.monsters.filter(m => m.isDefeated || m.hp <= 0).length;
       const defeatedAfter = result.newState.monsters.filter(m => m.isDefeated || m.hp <= 0).length;
       if (defeatedAfter > defeatedBefore) {
-        SoundLibrary.Combat.death();
+        const newlyDefeated = result.newState.monsters.find(m => (m.isDefeated || m.hp <= 0) && !state.monsters.find(oldM => oldM.id === m.id && (oldM.isDefeated || oldM.hp <= 0)));
+        SoundLibrary.Combat.death(newlyDefeated?.monsterType || newlyDefeated?.name);
+        SoundLibrary.Music.combatWin();
       }
 
       const consumesAttack = card.powerType !== 'utility';
@@ -76,7 +78,7 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
       if (!state) return;
 
       const hero = state.heroes.find(h => h.id === state.currentHeroId);
-      if (!hero) return;
+      if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
 
       const updatedHero = PowerSystem.resetPower(hero, powerId);
       set({
@@ -109,7 +111,7 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
       if (!selection) return;
 
       const hero = state.heroes.find(h => h.id === heroId);
-      if (!hero) return;
+      if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
 
       const constraints = PowerSelectionSystem.getConstraints(hero.heroClass);
       const allPowerCards = getAllPowerCards();
@@ -155,7 +157,7 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
       if (!selection) return;
 
       const hero = state.heroes.find(h => h.id === heroId);
-      if (!hero) return;
+      if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
 
       const constraints = PowerSelectionSystem.getConstraints(hero.heroClass);
       const allPowerCards = getAllPowerCards();
@@ -201,7 +203,7 @@ export const createPowerSlice: StateCreator<GameStore, [], [], PowerSlice> = (se
       if (!selection) return;
 
       const hero = state.heroes.find(h => h.id === heroId);
-      if (!hero) return;
+      if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
 
       const updatedSelection = PowerSelectionSystem.autoSelectPowers(hero.heroClass, heroId, PowerSelectionSystem.getConstraints(hero.heroClass));
 

@@ -377,7 +377,8 @@ export const createCoreSlice: StateCreator<GameStore, [], [], CoreSlice> = (set,
     let updatedMonsters = [...s.monsters];
  
     if (currentEntity) {
-      const poisonDamage = ConditionSystem.processPoisonDamage(currentEntity);
+      // Poison is processed strictly at start of turn per Rulebook §Conditions (ConditionSystem.processTurnStart)
+      const poisonDamage = 0;
       if (poisonDamage > 0) {
         if (currentEntity.type === 'hero') {
           SoundLibrary.Combat.hurt();
@@ -505,7 +506,8 @@ export const createCoreSlice: StateCreator<GameStore, [], [], CoreSlice> = (set,
     // Check if an encounter card should be drawn (start of villain phase)
     const placedType = s.lastPlacedTileEncounterType;
     const chapelRevealed = s.chapelRevealed === true;
-    const shouldDrawEncounter = chapelRevealed || !placedType || placedType === 'black';
+    const isAdv04Sunset = s.activeScenario.id === 'adventure_04' && (s.timeTrack?.current ?? 0) >= (s.timeTrack?.max ?? 6);
+    const shouldDrawEncounter = chapelRevealed || isAdv04Sunset || !placedType || placedType === 'black';
  
     if (shouldDrawEncounter && s.encounterDeck.length > 0) {
       const respiteResult = TreasureSystem.checkAndDiscardRespite(s, 'encounterDeck');

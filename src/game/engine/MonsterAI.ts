@@ -153,13 +153,15 @@ export function findClosestHero(
   allTiles: Tile[],
   monsterPosition?: Position
 ): { hero: Hero; distance: number; tile: Tile } | null {
-  if (heroes.length === 0) {
+  // Rulebook §Downed Heroes: Monsters ignore knocked-down and escaped heroes
+  const activeHeroes = heroes.filter(h => (h.hp === undefined || h.hp > 0) && !h.isDefeated && !h.escaped);
+  if (activeHeroes.length === 0) {
     return null;
   }
 
   let closest: { hero: Hero; distance: number; tile: Tile } | null = null;
 
-  for (const hero of heroes) {
+  for (const hero of activeHeroes) {
     // Find the tile by coordinates since hero.position.x/z are tile coordinates
     const heroTileByCoords = allTiles.find(t => t.x === hero.position.x && t.z === hero.position.z);
 

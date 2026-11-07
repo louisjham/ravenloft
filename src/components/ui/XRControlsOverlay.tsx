@@ -25,18 +25,29 @@ export const XRControlsOverlay: React.FC = () => {
     }
   }, []);
 
-  // Auto-launch WebXR session if launched as an installed Meta Horizon Store PWA/TWA
+  // Auto-launch WebXR session if launched as an installed Meta Horizon Store PWA/TWA.
+  // Prioritizes AR Passthrough (AR-first) with VR as fallback toggle.
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'getDigitalGoodsService' in window && isVRSupported) {
+    if (typeof window !== 'undefined' && 'getDigitalGoodsService' in window && (isARSupported || isVRSupported)) {
       const timer = setTimeout(() => {
-        const vrBtn = document.querySelector('.xr-controls-container button') as HTMLButtonElement | null;
-        if (vrBtn) {
-          vrBtn.click();
+        if (isARSupported) {
+          const arBtn = document.querySelector('.xr-controls-container .ar-button') as HTMLButtonElement | null;
+          if (arBtn) {
+            arBtn.click();
+            return;
+          }
+        }
+        if (isVRSupported) {
+          const vrBtn = document.querySelector('.xr-controls-container .vr-button') as HTMLButtonElement | null;
+          if (vrBtn) {
+            vrBtn.click();
+            return;
+          }
         }
       }, 250);
       return () => clearTimeout(timer);
     }
-  }, [isVRSupported]);
+  }, [isARSupported, isVRSupported]);
 
   if (!isXRSupported) {
     return null;
@@ -56,15 +67,17 @@ export const XRControlsOverlay: React.FC = () => {
       }}
       className="xr-controls-container"
     >
-      {isVRSupported && (
-        <VRButton
+      {isARSupported && (
+        <ARButton
+          className="ar-button"
           sessionInit={{
-            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'],
+            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'hit-test', 'dom-overlay'],
+            domOverlay: typeof document !== 'undefined' ? { root: document.body } : undefined,
           }}
           style={{
             background: 'rgba(20, 10, 35, 0.85)',
-            color: '#e0c068',
-            border: '1px solid #e0c068',
+            color: '#68c0e0',
+            border: '1px solid #68c0e0',
             borderRadius: '6px',
             padding: '8px 16px',
             fontSize: '13px',
@@ -78,16 +91,16 @@ export const XRControlsOverlay: React.FC = () => {
           }}
         />
       )}
-      {isARSupported && (
-        <ARButton
+      {isVRSupported && (
+        <VRButton
+          className="vr-button"
           sessionInit={{
-            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'hit-test', 'dom-overlay'],
-            domOverlay: typeof document !== 'undefined' ? { root: document.body } : undefined,
+            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'],
           }}
           style={{
             background: 'rgba(20, 10, 35, 0.85)',
-            color: '#68c0e0',
-            border: '1px solid #68c0e0',
+            color: '#e0c068',
+            border: '1px solid #e0c068',
             borderRadius: '6px',
             padding: '8px 16px',
             fontSize: '13px',

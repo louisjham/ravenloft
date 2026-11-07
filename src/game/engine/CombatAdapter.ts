@@ -47,7 +47,12 @@ export class CombatAdapter {
         store.getState().cancelRoll?.();
         const attackResult = CombatSystem.resolveAttack(attacker, target, attackBonus, damage, rollModifier, undefined, gameState, missDamage);
         if (attackResult.hit) {
-          SoundLibrary.Combat.hit();
+          const isSpellCaster = ('heroClass' in attacker && (attacker.heroClass === 'wizard' || attacker.heroClass === 'cleric'));
+          if (isSpellCaster) {
+            SoundLibrary.Combat.spell();
+          } else {
+            SoundLibrary.Combat.metalWeaponHit();
+          }
           if (target.type === 'hero' && attackResult.damage > 0) {
             SoundLibrary.Combat.hurt();
           }
@@ -96,7 +101,12 @@ export class CombatAdapter {
             ? CombatSystem.resolveAttack(attacker, target, attackBonus, damage, rollModifier, preRolledValue, gameState, missDamage)
             : CombatSystem.resolveAttack(attacker, target, attackBonus, damage, rollModifier, undefined, gameState, missDamage);
           if (attackResult.hit) {
-            SoundLibrary.Combat.hit();
+            const isSpellCaster = ('heroClass' in attacker && (attacker.heroClass === 'wizard' || attacker.heroClass === 'cleric'));
+            if (isSpellCaster) {
+              SoundLibrary.Combat.spell();
+            } else {
+              SoundLibrary.Combat.metalWeaponHit();
+            }
             if (target.type === 'hero' && attackResult.damage > 0) {
               SoundLibrary.Combat.hurt();
             }

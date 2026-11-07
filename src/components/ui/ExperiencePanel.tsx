@@ -2,6 +2,7 @@ import React from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { useUIStore } from '../../store/uiStore';
 import { ExperienceSystem } from '../../game/engine/ExperienceSystem';
+import { DataLoader } from '../../game/dataLoader';
 
 export const ExperiencePanel: React.FC = () => {
   const gameState = useGameStore((state) => state.gameState);
@@ -15,6 +16,27 @@ export const ExperiencePanel: React.FC = () => {
   const xpCount = ExperienceSystem.getTotalXP(gameState);
   const xpCardCount = gameState.experiencePile.length;
   const canLevelUp = ExperienceSystem.canLevelUp(gameState, currentHero);
+
+  const availableDailyPowers = React.useMemo(() => {
+    if (!currentHero) return [];
+    return DataLoader.getInstance()
+      .getAllCards()
+      .filter(
+        (c: any) => c.heroClass === currentHero.heroClass &&
+                    c.powerType === 'daily' &&
+                    !currentHero.abilities.includes(c.id)
+      );
+  }, [currentHero]);
+
+  const [selectedDailyPowerId, setSelectedDailyPowerId] = React.useState<string | undefined>(
+    availableDailyPowers[0]?.id
+  );
+
+  React.useEffect(() => {
+    if (!selectedDailyPowerId && availableDailyPowers.length > 0) {
+      setSelectedDailyPowerId(availableDailyPowers[0].id);
+    }
+  }, [availableDailyPowers, selectedDailyPowerId]);
 
   // Benefits summary
   const level2Benefits = [
@@ -119,11 +141,38 @@ export const ExperiencePanel: React.FC = () => {
               {level2Benefits.map((b, i) => <li key={i}>{b}</li>)}
             </ul>
 
+            {canLevelUp && availableDailyPowers.length > 0 && (
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--color-gold)', marginBottom: '5px' }}>
+                  Choose New Daily Power:
+                </label>
+                <select
+                  value={selectedDailyPowerId || availableDailyPowers[0]?.id}
+                  onChange={(e) => setSelectedDailyPowerId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px',
+                    backgroundColor: '#1a1025',
+                    color: '#e0c068',
+                    border: '1px solid rgba(212, 175, 55, 0.4)',
+                    borderRadius: '4px',
+                    fontFamily: 'inherit'
+                  }}
+                >
+                  {availableDailyPowers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button
               className="gothic-button"
               disabled={!canLevelUp}
               onClick={() => {
-                levelUpHero(currentHero.id);
+                levelUpHero(currentHero.id, selectedDailyPowerId || availableDailyPowers[0]?.id);
                 // hideModal(); // Keep open to see effect? Or close?
               }}
               style={{

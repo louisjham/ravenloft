@@ -12,7 +12,7 @@ import { Dice3D } from './components/3d/Dice3D';
 import { DiceArena } from './components/3d/DiceArena';
 import { PhysicsGroundPlane } from './components/3d/PhysicsGroundPlane';
 import { TableSurface } from './components/3d/TableSurface';
-import { DungeonWalls } from './components/3d/DungeonWalls';
+
 import { FireParticles } from './components/3d/Effects';
 import { GameController } from './components/interaction/GameController';
 import { CompanionAIController } from './components/interaction/CompanionAIController';
@@ -131,7 +131,7 @@ const App: React.FC = () => {
           <PhysicsGroundPlane />
           <React.Suspense fallback={null}>
             <TableSurface />
-            <DungeonWalls />
+
           </React.Suspense>
 
           {gameState && !isSetupPhase && (

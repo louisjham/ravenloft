@@ -34,17 +34,25 @@ export class ObjectiveTracker {
           const hasIcon = gameState.heroes.some(h => h.items.includes('treasure_icon_ravenloft'));
           if (hasIcon) updated.isCompleted = true;
           break;
-        case 'clear_chapel_monsters':
-          if (obj.targetIds && obj.targetIds.length > 0) {
+        case 'clear_chapel_monsters': {
+          const chapelTile = gameState.tiles.find(t => t.id.startsWith('named_chapel') && t.isRevealed);
+          if (!chapelTile) {
+            updated.isCompleted = false;
+          } else if (obj.targetIds && obj.targetIds.length > 0) {
             const anyGuardsAlive = obj.targetIds.some((monsterId: string) => {
               const guard = gameState.monsters.find(m => m.id === monsterId);
               return guard && guard.hp > 0 && !guard.isDefeated;
             });
-            if (!anyGuardsAlive) updated.isCompleted = true;
+            updated.isCompleted = !anyGuardsAlive;
           } else {
-            updated.isCompleted = false;
+            // Rulebook: Chapel revealed and cleared of all monsters
+            const monstersOnChapel = (gameState.monsters || []).some(
+              m => m.hp > 0 && !m.isDefeated && m.position.x === chapelTile.x && m.position.z === chapelTile.z
+            );
+            updated.isCompleted = !monstersOnChapel;
           }
           break;
+        }
         case 'defeat_klak': {
           const klak = gameState.monsters.find(m => m.id.startsWith('monster_klak'));
           if (klak && klak.hp <= 0) updated.isCompleted = true;
@@ -93,15 +101,32 @@ export class ObjectiveTracker {
           }
           break;
         }
-        // Scenario 2 - Reset the Beacon (interact with braziers)
+        // Interact objectives (Braziers, Ritual Time Tokens, Coffins)
         case 'interact': {
-          // Count how many brazier tokens have been searched/activated
           if (obj.targetType === 'brazier') {
             const lit = (gameState.tokens || []).filter(
               t => t.type === 'brazier' && t.isSearched
             ).length;
             updated.currentCount = lit;
             if (obj.count !== undefined && lit >= obj.count) {
+              updated.isCompleted = true;
+            }
+          } else if (obj.targetAttribute === 'time_token' || obj.id === 'remove_time_tokens') {
+            // Adventure 8 - Horror of the Howling Hag (remove 5 time tokens from Arcane Circle)
+            const removed = (gameState.tokens || []).filter(
+              t => (t.type === 'time_token' || t.name === 'Time') && (t.isSearched || t.metadata?.removed)
+            ).length || gameState.timeTokensRemoved || (gameState.tokens?.length === 0 ? obj.count || 5 : 0) || (obj.currentCount || 0);
+            updated.currentCount = removed;
+            if (obj.count !== undefined && removed >= obj.count) {
+              updated.isCompleted = true;
+            }
+          } else if (obj.targetAttribute === 'coffin' || obj.id === 'destroy_all_coffins') {
+            // Adventure 13 - Hunt for Nekrula Pt 2 (destroy 10 coffins)
+            const destroyed = (gameState.tokens || []).filter(
+              t => t.type === 'coffin' && (t.isSearched || t.metadata?.destroyed)
+            ).length || obj.currentCount || 0;
+            updated.currentCount = destroyed;
+            if (obj.count !== undefined && destroyed >= obj.count) {
               updated.isCompleted = true;
             }
           }
@@ -122,9 +147,34 @@ export class ObjectiveTracker {
         }
         // Adventure 7 - Adventure Impossible (defeat villains)
         case 'defeat_villains': {
-          const defeated = (gameState.defeatedVillainIds || []).length;
+          const defeatedSet = new Set<string>(gameState.defeatedVillainIds || []);
+          (gameState.monsters || []).forEach(m => {
+            if (m.hp <= 0 || m.isDefeated) {
+              const isVillain = Boolean(
+                m.isBoss ||
+                m.monsterType === 'Villain' ||
+                m.id.startsWith('villain_') ||
+                m.id.startsWith('boss_') ||
+                ['monster_strahd', 'monster_klak', 'monster_werewolf', 'monster_flesh_golem', 'monster_zombie_dragon', 'monster_howling_hag', 'monster_young_vampire', 'monster_gravestorm'].some(v => m.id.startsWith(v))
+              );
+              if (isVillain) defeatedSet.add(m.id);
+            }
+          });
+          const allDefeated = Array.from(defeatedSet);
+          let defeated = allDefeated.length;
+          let hasRequiredTargets = true;
+          if (obj.targetIds && obj.targetIds.length > 0) {
+            const matchedTargets = obj.targetIds.filter(t => allDefeated.some(id => id.includes(t) || id.startsWith(t)));
+            if (matchedTargets.length < obj.targetIds.length) {
+              hasRequiredTargets = false;
+            }
+            if (!obj.count || obj.count <= obj.targetIds.length) {
+              defeated = matchedTargets.length;
+            }
+          }
           updated.currentCount = defeated;
-          if (obj.count !== undefined && defeated >= obj.count) {
+          const targetCount = obj.count || (obj.targetIds ? obj.targetIds.length : 1);
+          if (hasRequiredTargets && defeated >= targetCount) {
             updated.isCompleted = true;
           }
           break;
@@ -132,12 +182,34 @@ export class ObjectiveTracker {
         // Scenario 5 - Rescue the Adventurer (find torture chamber)
         case 'find_event': {
           const eventTile = gameState.tiles.find(
-            t => t.id === obj.targetTileId && t.isRevealed
+            t => (t.id === obj.targetTileId || t.id.includes(obj.targetTileId || 'torture')) && t.isRevealed
           );
           if (eventTile) updated.isCompleted = true;
           break;
         }
-        // Other types would be updated here as game logic progresses
+        case 'defeat_specific_monster': {
+          // Adventure Tome of Strahd - Defeat the Guardian
+          const guardian = (gameState.monsters || []).find(
+            m => m.id === obj.targetId || (obj.targetId ? m.id.startsWith(obj.targetId) : false) || m.isBoss || m.name?.toLowerCase().includes('guardian')
+          );
+          const guardianDefeated = Boolean(
+            (guardian && (guardian.hp <= 0 || guardian.isDefeated)) ||
+            (gameState.defeatedVillainIds && gameState.defeatedVillainIds.length > 0)
+          );
+          if (guardianDefeated) updated.isCompleted = true;
+          break;
+        }
+        case 'escort': {
+          // Scenario 5 - Escort captive back to start tile
+          const startTile = gameState.tiles.find(t => t.id === (obj.targetPositionId || 'start-tile'));
+          const isAtStart = startTile && (
+            (startTile.heroes || []).includes(obj.targetEntityId || 'npc_adventurer') ||
+            (startTile.items || []).includes(obj.targetEntityId || 'npc_adventurer') ||
+            gameState.adventurerEscorted === true
+          );
+          if (isAtStart) updated.isCompleted = true;
+          break;
+        }
       }
       return updated;
     });

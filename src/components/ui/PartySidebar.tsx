@@ -37,7 +37,7 @@ export const PartySidebar: React.FC = () => {
       ...gameState,
       healingSurges: gameState.healingSurges - 1,
       heroes: gameState.heroes.map(h =>
-        h.id === hero.id ? { ...h, hp: newHp, conditions: updatedConditions } : h
+        h.id === hero.id ? { ...h, hp: newHp, conditions: updatedConditions, hasUsedSurgeThisTurn: true, isDefeated: false } : h
       )
     };
     useGameStore.getState().setGameState(newState);

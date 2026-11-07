@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { GameState } from '../../game/types';
+import { SoundLibrary } from '../../audio/SoundLibrary';
 
 interface Props {
   gameState: GameState;
@@ -10,6 +11,24 @@ interface Props {
 
 export const VictoryScreen: React.FC<Props> = ({ gameState, isVictory, onContinue, onQuit }) => {
   const scenario = gameState.activeScenario;
+
+  useEffect(() => {
+    if (isVictory) {
+      SoundLibrary.Music.combatWin();
+    } else {
+      SoundLibrary.Music.partyDeath();
+    }
+  }, [isVictory]);
+
+  const handleContinue = () => {
+    SoundLibrary.UI.screenTransition();
+    onContinue();
+  };
+
+  const handleQuit = () => {
+    SoundLibrary.UI.screenTransition();
+    onQuit();
+  };
 
   return (
     <div className={`victory-overlay ${isVictory ? 'victory' : 'defeat'}`}>
@@ -35,15 +54,15 @@ export const VictoryScreen: React.FC<Props> = ({ gameState, isVictory, onContinu
 
         <div className="victory-actions">
           {isVictory ? (
-            <button className="gothic-button" onClick={onContinue}>
+            <button className="gothic-button screen-nav" onClick={handleContinue}>
               Next Scenario
             </button>
           ) : (
-            <button className="gothic-button" onClick={onContinue}>
+            <button className="gothic-button screen-nav" onClick={handleContinue}>
               Retry Scenario
             </button>
           )}
-          <button className="gothic-button secondary" onClick={onQuit}>
+          <button className="gothic-button secondary screen-nav" onClick={handleQuit}>
             Return to Menu
           </button>
         </div>

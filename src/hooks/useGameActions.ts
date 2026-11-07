@@ -30,9 +30,19 @@ export const useGameActions = () => {
     const hero = gameState.heroes.find(h => h.id === gameState.currentHeroId);
     if (!hero) return;
 
+    if (hero.isExhausted && gameState.hasAttackedThisTurn) {
+      addNotification(`${hero.name} has already moved and attacked this turn!`, 'warning');
+      return;
+    }
+
     // ── Condition guards ──────────────────────────────────────────────────────
     const isImmobilized = hero.conditions.some(c => c.type === 'immobilized');
     const isSlowed = hero.conditions.some(c => c.type === 'slowed');
+
+    if (hero.hp <= 0 || hero.isDefeated) {
+      addNotification(`${hero.name} is knocked down and cannot move until revived!`, 'warning');
+      return;
+    }
 
     if (isImmobilized) {
       addNotification(`${hero.name} is Immobilized and cannot move!`, 'warning');
@@ -80,12 +90,17 @@ export const useGameActions = () => {
       hero.position,
       gameState.tiles,
       effectiveSpeed,
-      blockedSquares
+      blockedSquares,
+      new Set(
+        gameState.heroes
+          .filter(h => h.id !== hero.id && !h.isDefeated && !h.escaped)
+          .map(h => `${h.position.x * TS + h.position.sqX},${h.position.z * TS + h.position.sqZ}`)
+      )
     );
 
     const targetKey = `${destTile.id}:${targetPosition.sqX}:${targetPosition.sqZ}`;
     if (!reachable.has(targetKey)) {
-      const suffix = isSlowed ? ' (Slowed — speed halved)' : '';
+      const suffix = isSlowed ? ' (Slowed — speed 2)' : '';
       addNotification(
         `${hero.name} cannot reach that square within ${effectiveSpeed} square${effectiveSpeed !== 1 ? 's' : ''}${suffix}.`,
         'warning'
@@ -101,8 +116,8 @@ export const useGameActions = () => {
       'success'
     );
 
-    // ── Check for Edge Exploration (Castle Ravenloft 2010 rules) ──────────────
-    // When a hero moves to an edge square with an unexplored open edge, automatically explore!
+    // ── Exploration Readiness (Castle Ravenloft 2010 rules) ──────────────
+    // Exploration resolves at the end of the Hero Phase when clicking End Turn.
     const currentState = useGameStore.getState().gameState;
     if (currentState && !currentState.hasExploredThisTurn && currentState.dungeonDeck && currentState.dungeonDeck.length > 0) {
       const points = TileSystem.getExplorationPoints(currentState.tiles);
@@ -115,50 +130,9 @@ export const useGameActions = () => {
           default:      return false;
         }
       };
-
       const explorablePoint = points.find(p => p.tileId === destTile.id && isAtEdge(p.edge));
       if (explorablePoint) {
-        const drawResult = TileSystem.drawAndPlace(currentState, explorablePoint);
-        if (drawResult.tile && drawResult.validRotations.length > 0) {
-          const autoRotation = drawResult.validRotations[0];
-          const pt = currentState.tiles.find(t => t.id === explorablePoint.tileId);
-          if (pt) {
-            let targetX = pt.x;
-            let targetZ = pt.z;
-            if (explorablePoint.edge === 'north') targetZ -= 1;
-            else if (explorablePoint.edge === 'south') targetZ += 1;
-            else if (explorablePoint.edge === 'east') targetX += 1;
-            else if (explorablePoint.edge === 'west') targetX -= 1;
-
-            const validation = TileSystem.validateEdgeAlignment(
-              currentState.tiles,
-              drawResult.tile,
-              targetX,
-              targetZ,
-              autoRotation,
-              explorablePoint.edge
-            );
-
-            if (validation.valid) {
-              const finalState = TileSystem.placeTile(currentState, explorablePoint, autoRotation);
-              SoundLibrary.Game.tilePlace();
-              const placedTile = finalState.tiles.find(t => t.x === targetX && t.z === targetZ);
-              if (placedTile) {
-                const stateWithMonster = TileSystem.spawnMonsterForExploration(finalState, placedTile);
-                const { ScenarioManager } = await import('../game/scenarios/ScenarioManager');
-                const stateWithRules = ScenarioManager.processPostExplore(stateWithMonster, placedTile);
-                useGameStore.getState().setGameState({
-                  ...stateWithRules,
-                  hasExploredThisTurn: true,
-                  exploredThisTurn: true,
-                  lastPlacedTileEncounterType: placedTile.encounterType ?? null,
-                  lastPlacedTileId: placedTile.id
-                });
-                addNotification(`Explored new room: ${placedTile.name || placedTile.id}!`, 'success');
-              }
-            }
-          }
-        }
+        addNotification(`${hero.name} reached an unexplored edge. Click End Turn to explore!`, 'info');
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,8 +146,31 @@ export const useGameActions = () => {
     const gameState = useGameStore.getState().gameState;
     if (!gameState) return;
 
+    const hero = gameState.heroes.find(h => h.id === gameState.currentHeroId);
+    if (!hero) return;
+
+    if (hero.hp <= 0 || hero.isDefeated) {
+      addNotification(`${hero.name} is knocked down and cannot attack!`, 'warning');
+      return;
+    }
+
+    if (gameState.hasAttackedThisTurn) {
+      addNotification(`${hero.name} has already attacked this turn!`, 'warning');
+      return;
+    }
+
     const monster = gameState.monsters.find(m => m.id === monsterId);
     if (!monster) return;
+
+    if (monster.hp <= 0 || monster.isDefeated) {
+      addNotification(`${monster.name} has already been defeated!`, 'info');
+      return;
+    }
+
+    if (!TileSystem.isSquareAdjacent(hero.position, monster.position, gameState.tiles)) {
+      addNotification(`${monster.name} is not adjacent! Basic attacks require an adjacent square.`, 'warning');
+      return;
+    }
 
     storeAttackMonster(monsterId);
     addNotification(`Attacking ${monster.name}...`, 'info');
@@ -228,6 +225,7 @@ export const useGameActions = () => {
                 );
 
                 if (validation.valid) {
+                  useGameStore.getState().setGameState({ ...gameState, phase: 'exploration' });
                   const finalState = TileSystem.placeTile(gameState, explorablePoint, autoRotation);
                   SoundLibrary.Game.tilePlace();
                   const placedTile = finalState.tiles.find(t => t.x === targetX && t.z === targetZ);

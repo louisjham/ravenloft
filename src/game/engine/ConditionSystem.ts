@@ -137,7 +137,7 @@ export class ConditionSystem {
     }
 
     if (this.hasCondition(entity, 'slowed')) {
-      effectiveSpeed = Math.floor(effectiveSpeed / 2);
+      effectiveSpeed = 2; // Rulebook: Slowed sets speed to flat 2
       if (isDev()) console.log(`[ConditionSystem] ${entity.name} is slowed, speed reduced from ${entity.speed} to ${effectiveSpeed}`);
     }
 
@@ -238,14 +238,26 @@ export class ConditionSystem {
       }
     }
 
-    // Bug 4: Auto-force healing surge at 0 HP
+    // 1. Poison processing at turn start (Rulebook §Turn Start effects precede surge check)
+    const poisonDmg = this.processPoisonDamage(updatedHero);
+    if (poisonDmg > 0) {
+      updatedHero = { ...updatedHero, hp: Math.max(0, updatedHero.hp - poisonDmg), isDefeated: Math.max(0, updatedHero.hp - poisonDmg) <= 0 };
+      newState = addLogEntry(
+        newState,
+        `${hero.name} takes ${poisonDmg} poison damage at the start of their turn.`,
+        'system'
+      );
+    }
+
+    // 2. Mandatory 0-HP surge check (Rulebook: A hero at 0 HP MUST spend a surge if available to recover)
     if (updatedHero.hp <= 0) {
       if (newState.healingSurges > 0) {
         const surgeHeal = ExperienceSystem.getSurgeValue(updatedHero);
         updatedHero = { 
           ...updatedHero, 
           hp: Math.min(updatedHero.maxHp, updatedHero.hp + surgeHeal),
-          hasUsedSurgeThisTurn: true
+          hasUsedSurgeThisTurn: true,
+          isDefeated: false
         };
         newState.healingSurges -= 1;
         
@@ -255,18 +267,7 @@ export class ConditionSystem {
           'system'
         );
       }
-      // If 0 surges, the defeat check in ScenarioManager (which runs immediately after this) will catch it
-    }
-
-    // Bug 3: Poison processing at turn start
-    const poisonDmg = this.processPoisonDamage(updatedHero);
-    if (poisonDmg > 0) {
-      updatedHero = { ...updatedHero, hp: Math.max(0, updatedHero.hp - poisonDmg) };
-      newState = addLogEntry(
-        newState,
-        `${hero.name} takes ${poisonDmg} poison damage at the start of their turn.`,
-        'system'
-      );
+      // If 0 surges remaining, the turn-start defeat check in ScenarioManager will evaluate
     }
 
     return ConditionSystem.syncActiveConditions({

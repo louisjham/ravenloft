@@ -30,19 +30,25 @@ export function buildVillainQueue(
     }
   };
 
-  // Step 1: collect monsters owned by the active hero (alive only, insertion order)
+  // Step 1 (Rulebook Step 2): Boss villains activate FIRST (each villain one at a time)
+  for (const monster of state.monsters) {
+    if (monster.hp > 0 && monster.isBoss) {
+      addToQueue(monster.id);
+    }
+  }
+
+  // Step 2 (Rulebook Step 3a): Collect regular monsters owned by active hero (alive only, insertion order)
   const ownedMonsters = state.monsters.filter(
-    m => m.hp > 0 && m.ownedByHeroId === activeHeroId
+    m => m.hp > 0 && m.ownedByHeroId === activeHeroId && !m.isBoss
   );
   for (const m of ownedMonsters) {
     addToQueue(m.id);
     if (state.frenzyActiveThisTurn) {
-      // Frenzy adds the monster a second time; bypass dedup by pushing directly
       queue.push(m.id);
     }
   }
 
-  // Step 2: for each queued monster name, also activate same-named monsters from OTHER owners
+  // Step 3 (Rulebook Step 3b): Also activate same-named monsters from OTHER owners
   const queuedNames = new Set(
     ownedMonsters.map(m => m.name).filter((name): name is string => typeof name === 'string' && name.trim() !== '')
   );
@@ -60,14 +66,7 @@ export function buildVillainQueue(
     }
   }
 
-  // Add unowned boss monsters (they act every villain phase regardless of whose turn it is)
-  for (const monster of state.monsters) {
-    if (monster.hp > 0 && monster.ownedByHeroId === null && monster.isBoss) {
-      addToQueue(monster.id);
-    }
-  }
-
-  // Add traps owned by the active hero that haven't been disabled (insertion order)
+  // Step 4 (Rulebook Step 3c): Add traps owned by the active hero that haven't been disabled
   for (const trap of state.traps) {
     if (trap.ownedByHeroId === activeHeroId && !trap.isDisabled) {
       queue.push(trap.id);
@@ -531,7 +530,8 @@ function resolveMonsterAttacks(
         if (riposteResult.hit) {
           SoundLibrary.Combat.hit();
           if (currentMonster.hp - riposteResult.damage <= 0) {
-            SoundLibrary.Combat.death();
+            SoundLibrary.Combat.death(currentMonster.monsterType || currentMonster.name);
+            SoundLibrary.Music.combatWin();
           }
           const updatedMonster = CombatSystem.applyDamage(currentMonster, riposteResult.damage, newState);
           newState = {
@@ -747,7 +747,7 @@ export function advanceToNextHeroTurn(state: GameState): GameState {
   const stateAfterTurnStart = ConditionSystem.processTurnStart(state, nextId);
 
   const postVillainDefeated = state.phase !== 'setup' && ScenarioManager.checkDefeat(state);
-  const nextTurnDefeated = !postVillainDefeated && ScenarioManager.checkDefeat({ ...stateAfterTurnStart, currentHeroId: nextId });
+  const nextTurnDefeated = !postVillainDefeated && ScenarioManager.checkDefeat({ ...stateAfterTurnStart, currentHeroId: nextId }, true);
   const nextPhase = (postVillainDefeated || nextTurnDefeated) ? ('defeat' as const) : ('hero' as const);
 
   const nextHero = stateAfterTurnStart.heroes.find(h => h.id === nextId);

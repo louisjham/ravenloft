@@ -14,6 +14,7 @@ import { DataLoader } from '../../game/dataLoader';
 import { useGameActions } from '../../hooks/useGameActions';
 import { TileSystem } from '../../game/engine/TileSystem';
 import { ConditionSystem } from '../../game/engine/ConditionSystem';
+import { ConditionVisualizer3D } from './ConditionVisualizer3D';
 import { playHapticProfile } from '../../xr/XRHaptics';
 import { XRGrabSource, resolveGrabSource, isGrabActive, recordGrabRelease, getGrabWorldPose } from '../../xr/XRGrabManager';
 
@@ -45,6 +46,7 @@ const Hero3DInner: React.FC<Hero3DProps> = ({ hero }) => {
   const pendingAITurnApproval = useGameStore((state) => state.gameState?.pendingAITurnApproval);
   const approveAITurn = useGameStore((state) => state.approveAITurn);
   const isPendingApproval = pendingAITurnApproval?.heroId === hero.id;
+  const hasAttackedThisTurn = useGameStore((state) => state.gameState?.hasAttackedThisTurn ?? false);
 
   const interactionMode = useUIStore((state) => state.interactionMode);
   const setInteractionMode = useUIStore((state) => state.setInteractionMode);
@@ -129,6 +131,7 @@ const Hero3DInner: React.FC<Hero3DProps> = ({ hero }) => {
   // Compute reachable squares when dragging or active
   const reachableSet = useMemo(() => {
     if (!isActive) return new Set<string>();
+    if (hero.isExhausted && hasAttackedThisTurn) return new Set<string>();
     const gs = useGameStore.getState().gameState;
     if (!gs) return new Set<string>();
 
@@ -144,9 +147,14 @@ const Hero3DInner: React.FC<Hero3DProps> = ({ hero }) => {
       hero.position,
       gs.tiles,
       effectiveSpeed,
-      blockedSquares
+      blockedSquares,
+      new Set(
+        gs.heroes
+          .filter(h => h.id !== hero.id && !h.isDefeated && !h.escaped)
+          .map(h => `${h.position.x * TS + h.position.sqX},${h.position.z * TS + h.position.sqZ}`)
+      )
     );
-  }, [isActive, hero]);
+  }, [isActive, hero, hasAttackedThisTurn]);
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -393,7 +401,7 @@ const Hero3DInner: React.FC<Hero3DProps> = ({ hero }) => {
         const hGZ = hero.position.z * 4 + hero.position.sqZ;
         const mGX = monster.position.x * 4 + monster.position.sqX;
         const mGZ = monster.position.z * 4 + monster.position.sqZ;
-        const isAlreadyAdjacent = Math.max(Math.abs(hGX - mGX), Math.abs(hGZ - mGZ)) <= 1;
+        const isAlreadyAdjacent = TileSystem.isSquareAdjacent(hero.position, monster.position, gs.tiles);
 
         if (isAlreadyAdjacent) {
           playHapticProfile('rollDice');
@@ -619,6 +627,7 @@ const Hero3DInner: React.FC<Hero3DProps> = ({ hero }) => {
               roughness={0.3}
             />
           </Cylinder>
+          <ConditionVisualizer3D conditions={hero.conditions} baseRadius={0.4} />
 
           {/* Health Status Orb */}
           <Sphere args={[0.08]} position={[0.3, 0.1, 0]}>

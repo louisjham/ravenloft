@@ -982,5 +982,14 @@
         "duration": "permanent"
       }
     ]
+  },
+  {
+    "id": "item_crown_shard",
+    "name": "Crown Shard",
+    "type": "scenario_item",
+    "treasureType": "item",
+    "description": "One of three shattered fragments of the ancient Crown. Collect all three to complete the ritual.",
+    "image": "/card-images/item-amuletofprotection.png",
+    "effects": []
   }
 ]

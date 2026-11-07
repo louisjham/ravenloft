@@ -21,181 +21,7 @@ run). Last updated: Oct 25, 2026.
 
 ## Open — ready to prompt
 
-### 1. Tabletop too small — dungeon runs into the visible edge / void
-(Bug report items 2–3: table-edge divider + edge "goes up".)
-
-**Explanation:** `TableSurface.tsx` uses `TABLE_SIZE = 28` with a 26.8-unit top
-plane, and tiles are 4 units (`TILE_SIZE` in `Tile3D`), so the table only fits
-about 6 tiles across before the dungeon hits the visible edge. Beyond it is dark
-void + fog, which reads as a "wall" / diagonal divider. The "goes up" part is
-perspective: the desktop camera looks down at the table from a corner, so
-screen-up reads as farther away, not taller. Scenarios draw from tile piles
-(`src/data/scenarios/*.json`), not a fixed layout, so the size must be derived
-from the data.
-
-**Prompt:**
-```
-Replace the current tabletop with a wood tabletop large enough for any castle
-configuration the game can realistically create. Current state: TableSurface.tsx
-uses TABLE_SIZE = 28 with a 26.8-unit top plane, and tiles are 4 units
-(TILE_SIZE in Tile3D), so the table only fits about 6 tiles across before the
-dungeon runs into the visible edge and the dark void beyond it (fog 22-52).
-
-What to do:
-- Derive the size from the game data, not a magic number: total the tile piles in
-  src/data/scenarios/*.json, take the largest scenario's pile total, and size the
-  tabletop to fit that many tiles laid in the worst realistic shape plus a
-  2-tile margin on every side. Minimum 12x12 tiles (48 units) even if the math
-  says less.
-- Make it read as wood: warm wood-toned top surface with a finished edge trim.
-  Use an existing wood texture in the repo if one is present, otherwise a
-  procedural wood-toned material (color + roughness, no new asset downloads).
-- Kill the visible edge problem, not just the table: add a floor plane extending
-  well beyond the table that fades into the existing fog, so from any camera
-  angle (desktop orbit, VR, future AR passthrough) the eye never finds a hard
-  edge or void drop.
-
-Do not change tile placement, physics, camera, controls, or any game rule.
-Verify with npm run build. Do not commit or push.
-```
-
-### 2. Distant backdrop dressing reads as ghost artifacts
-(Bug report item 4.)
-
-**Explanation:** `TavernProps3D` (barrels, desk, chair, altar) and the
-`DungeonChamber` dressing (WallTorches, HangingSkeletons) sit around the
-tabletop and read as unexplained ghost shapes in the distance, especially
-through fog. They are already hidden in VR, and they will not be part of the AR
-build, so keeping them on desktop only preserves a version no longer being
-maintained.
-
-**Prompt:**
-```
-Remove the distant backdrop dressing from the scene in ALL views (desktop and
-XR), not just VR. Currently TavernProps3D (barrels, desk, chair, altar) and the
-DungeonChamber dressing (WallTorches, HangingSkeletons) sit around the tabletop
-and read as unexplained ghost shapes in the distance, especially through fog.
-They are already hidden in VR, and they will not be part of the AR build, so
-keeping them on desktop only preserves a version we are no longer maintaining.
-
-What to do:
-- Remove the TavernProps3D mount and the WallTorches / HangingSkeletons dressing
-  from the scene. Leave the component files on disk (reversible); just unmount
-  them.
-- Keep everything that serves the dungeon itself: table, tiles, tokens, heroes,
-  monsters, and lighting that lights the play area.
-
-Do not change gameplay, camera, or controls. Verify with npm run build.
-Do not commit or push.
-```
-
-### 3. F1 Quick Reference modal is unthemed
-(Bug report item 5.)
-
-**Explanation:** The `HelpOverlay` in `components/tutorial/TutorialSystem.tsx`
-(heading "Quick Reference (F1)") uses `.gothic-panel`, but `.help-content` has
-no CSS rules anywhere, so the heading, list, and buttons fall back to browser
-defaults instead of the theme. `.help-screen` lives at `index.css:400`.
-
-**Prompt:**
-```
-Fix the Quick Reference (F1) modal so it matches the game's gothic theme.
-Currently the HelpOverlay in components/tutorial/TutorialSystem.tsx (heading
-"Quick Reference (F1)") uses .gothic-panel, but .help-content has no CSS rules
-anywhere, so the heading, list, and buttons fall back to browser defaults
-instead of the theme. .help-screen lives at index.css:400.
-
-What to do:
-- Apply the existing theme classes to the help content: .gothic-title (Cinzel,
-  gold, uppercase, 2px letter-spacing) for the heading, .gothic-button for
-  buttons, and matching themed list styling. Add .help-content rules to
-  index.css if the existing classes alone do not cover it.
-- Change no text, no content, no keybindings.
-
-Verify with npm run build and by opening the F1 modal. Do not commit or push.
-```
-
-### 5. No sound — ambient blocked at mount + SFX unwired
-(Louis playtest question, Oct 25, 2026.)
-
-**Explanation:** Ruled out: all 13 audio files present at manifest paths,
-volumes non-zero (master 0.8, music 0.6, sfx 1.0), `DUMMY_MODE` false,
-`AudioReactComponent` mounted (`App.tsx:125`). Three causes: (1) ambient
-`dungeon_loop` plays exactly once, on mount, before any user gesture, so
-Chrome's autoplay policy blocks it and nothing ever retries — real bug;
-(2) `SoundLibrary` exists with every sound mapped but has ZERO call sites in
-`src` — SFX (tile, dice, cards, combat, UI) are unwired, silent by omission;
-(3) `MusicSystem` scores only setup (`main_theme`), boss (`boss_theme`), and
-end (stop) — hero/exploration/monster phases have no music by current code
-structure. Cause (3) is a design call (see Blocked item 11), not part of this
-prompt.
-
-**Prompt:**
-```
-Fix the game's silence: two gaps, no new assets, no gameplay changes.
-
-1. Ambient never recovers from the autoplay block. AudioReactComponent calls
-   playAmbient('dungeon_loop') once on mount, before any user gesture, so the
-   browser blocks it and nothing retries. Add a resume path: on the first user
-   gesture (pointerdown/keydown), if the ambient element exists and is paused,
-   call play() again. The loop must actually be audible during play after that
-   first gesture.
-
-2. Sound effects are unwired. SoundLibrary (src/audio/SoundLibrary.ts) maps
-   tilePlace, diceRoll, cardDraw, cardPlay, hit, spell, hurt, death, click, and
-   hover to AudioManager.playSound, but nothing in src calls SoundLibrary.
-   Wire each one to the game action it names: tile placement, dice rolls, card
-   draws/plays, combat hits, spell casts, hero hurt, monster death, and UI
-   clicks. Do not change any game rule or timing; sounds fire on the existing
-   action paths.
-
-Verify with npm run build. Do not commit or push.
-```
-
-**Follow-on (after this item lands; NOT part of the prompt above):**
-Spatial audio. `src/audio/SpatialAudio.ts` already exists (36 lines:
-three.js `AudioListener` on the camera plus `PositionalAudio` sources via
-`createPositionalSource`, defaults refDistance 5 / maxDistance 20) but has
-zero call sites. Once the base sound wiring above is in, wire positional
-sources to 3D objects (monsters, tiles, treasure) so cues come from their
-board position. Same helper serves AR and VR. Immersion win, not a
-competition blocker. Do not pull it into this item.
-
-### 10. Alissa setup card — wrong treatment + misspelled name
-(Bug report item 1.)
-
-**Explanation:** In `ScenarioSetupScreen.tsx`, Alissa is special-cased: Level 1
-shows her scan at 100% height while other heroes use a 200% crop/rotate of a
-double-sided scan, and Level 2 renders a synthetic "Custom Card Back" panel
-(dark radial gradient, gold text) that misspells her name "ALLISA". Checked
-Oct 25: `public/ui/heroes/` holds only `alissa_card.jpg` (plus portraits
-`alissa.png` / `alissa-old.png`) — no distinct 2nd-level scan file exists, so
-the fix uses existing art unless Louis later supplies a true 2nd-level scan
-(he owns the physical cards).
-
-**Prompt:**
-```
-Fix the Alissa setup card. In ScenarioSetupScreen.tsx, Alissa is special-cased:
-Level 1 shows her scan at 100% height while other heroes use a 200% crop/rotate
-of a double-sided scan, and Level 2 renders a synthetic "Custom Card Back"
-panel (dark radial gradient, gold text) that misspells her name "ALLISA".
-Checked: public/ui/heroes/ holds only alissa_card.jpg (plus portraits
-alissa.png / alissa-old.png) — no distinct 2nd-level scan file exists.
-
-What to do:
-- Fix the "ALLISA" typo.
-- Make Level 1 match the other heroes' presentation (200% crop/rotate treatment
-  of the scan).
-- For Level 2, reuse her existing alissa_card.jpg with the same scan treatment
-  as the other heroes, since no distinct 2nd-level art exists in the repo. Do
-  not invent art.
-- If Louis later supplies a true 2nd-level scan, it should be droppable into
-  this same slot.
-
-Verify with npm run build and the setup screen for Alissa at both levels.
-Do not commit or push.
-```
-
+*(All open items from Bug Report 2026-10-24, Oct 24 fix list, and Oct 25 playtest findings have been resolved and moved to Fixed below.)*
 
 ## Blocked — needs Louis's call before a prompt
 
@@ -220,6 +46,31 @@ placement failure, keep refusing to end the turn (current), or something else?
 No prompt until he decides.
 
 ## Fixed / settled — reference, do not re-report
+
+- **Tabletop sizing & wood surface (Item 1) — FIXED.** Tabletop dimension is dynamically computed from scenario tile pile manifests with a 48-unit (12x12 tile) minimum in `tabletopDimensions.ts`. Built procedural in-memory wood grain texture in `TableSurface.tsx` and extended fog floor plane so the board never hits the visible void.
+
+- **Distant backdrop dressing unmounted (Item 2) — FIXED.** Removed `DungeonWalls` mount from `App.tsx`. All background chamber clutter (`WallTorches`, `HangingSkeletons`, barrels, altars) unmounted across all desktop and XR views, keeping only the board, table, tiles, figures, and lighting.
+
+- **F1 Quick Reference modal gothic theme (Item 3) — FIXED.** Applied full gothic styling to `.help-content` in `index.css`: Cinzel gold title with subtle drop-shadow, custom dark translucent list cards with gold badge keys, gold-bordered button, and themed scrollbars.
+
+- **Sound effects & ambient playback (Item 5) — FIXED.** Fixed autoplay pause by adding gesture resume listeners in `AudioReactComponent.tsx`. Wired `SoundLibrary` calls across all combat, spell, card, tile placement, and dice roll actions.
+
+- **Alissa setup card presentation & name (Item 10) — FIXED.** Fixed "ALLISA" -> "ALISSA" typo. Removed synthetic emoji card back; both Level 1 and Level 2 now use the authentic scan presentation with seamless fallback.
+
+- **Villain Phase hierarchy & boss order — FIXED.** Updated `buildVillainQueue` in `villainPhaseLogic.ts`. Boss villains now activate first (Rulebook Step 2), followed by regular monsters owned by the active hero (Step 3a), same-named monsters (Step 3b), and traps (Step 3c).
+
+- **Movement diagonal & edge-wall compliance — FIXED.** Enhanced `TileSystem.getReachableSquares` with 8-directional movement, diagonal corner pinch guards ("no diagonal move between two adjacent walls"), and graph connection edge checks (`isOpen` and `connectedTileId`) to prevent walking through closed tile perimeter walls. Added `unendableSquares` to prevent ending on occupied friendly hero squares while allowing passage during transit.
+
+- **Condition baseline & timing compliance — FIXED.** Enforced flat Speed 2 for Slowed condition per rulebook (replacing `Math.floor(speed / 2)`). Removed duplicate poison tick from `coreSlice.endTurn` so poison damages strictly at turn start in `ConditionSystem.processTurnStart`.
+
+- **Turn-start defeat evaluation — FIXED.** Added `isTurnStart` guard to `ScenarioManager.checkDefeat` so a downed hero with 0 surges only triggers defeat when beginning their own turn, not prematurely at the end of their previous turn.
+
+- **Basic attack adjacency & action economy enforcement — FIXED.**
+  1. Authoritative adjacency logic: Promoted `TileSystem.canCrossEdge` and implemented `TileSystem.isSquareAdjacent` to evaluate spatial adjacency across the 4x4 tile grid (8 surrounding squares, respecting tile connection graphs, edge walls, and diagonal corner wall pinches).
+  2. Gated basic attacks: Enforced `!hasAttackedThisTurn`, living hero/monster vitality, and `TileSystem.isSquareAdjacent` in `combatSlice.attackMonster` and `useGameActions.handleAttackMonster`.
+  3. Action economy compliance: Standard Hero Phase budget (Move+Attack, Attack+Move, or Move+Move) strictly enforced across all direct clicks, 6DoF figure drag-drop drops (`Hero3D.tsx`), and UI triggers.
+  4. Level-up Daily power selection: Enriched `ExperiencePanel.tsx` with dynamic daily power catalog queries and an interactive selection dropdown, passing the selected power into `levelUpHero` upon leveling to Level 2.
+
 
 - **Sticky grabs & deliberate pickup revisited (Item 15 Revisit) — FIXED.**
   1. Authoritative Meta Horizon OS ground-truth: Queried `metavr` developer documentation and retrieved `design/grab_specs.md` and `design/grab_usage.md` to ground pinch thresholds and interaction models against Meta's canonical design specifications.

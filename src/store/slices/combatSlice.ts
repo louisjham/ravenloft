@@ -8,6 +8,7 @@ import { DataLoader } from '../../game/dataLoader';
 import { Position, GameLogEntry, GameState } from '../../game/types';
 import { SoundLibrary } from '../../audio/SoundLibrary';
 import { addLogEntry } from '../../game/engine/LogUtils';
+import { TileSystem } from '../../game/engine/TileSystem';
 
 export const createCombatSlice: StateCreator<GameStore, [], [], CombatSlice> = (set, get) => ({
   moveHero: (targetPosition: Position) => {
@@ -19,7 +20,16 @@ export const createCombatSlice: StateCreator<GameStore, [], [], CombatSlice> = (
       if (!targetTile || !targetTile.isRevealed) return;
 
       const hero = state.heroes.find(h => h.id === state.currentHeroId);
-      if (!hero) return;
+      if (!hero || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
+      if (hero.isExhausted && state.hasAttackedThisTurn) return;
+
+      // Cannot end movement on a square occupied by another living hero (Rulebook §Movement)
+      const squareOccupiedByOtherHero = state.heroes.some(
+        h => h.id !== hero.id && !h.isDefeated && !h.escaped &&
+             h.position.x === targetPosition.x && h.position.z === targetPosition.z &&
+             h.position.sqX === targetPosition.sqX && h.position.sqZ === targetPosition.sqZ
+      );
+      if (squareOccupiedByOtherHero) return;
 
       let usedStandardActionForMove = false;
       const baseUpdatedHero = {
@@ -145,7 +155,13 @@ export const createCombatSlice: StateCreator<GameStore, [], [], CombatSlice> = (
       const hero = state.heroes.find(h => h.id === state.currentHeroId);
       const monster = state.monsters.find(m => m.id === monsterId);
 
-      if (!hero || !monster) return;
+      // Vitality and action economy guards
+      if (!hero || !monster || hero.hp <= 0 || hero.isDefeated || hero.escaped) return;
+      if (state.hasAttackedThisTurn) return;
+      if (monster.hp <= 0 || monster.isDefeated) return;
+
+      // Basic attack range & wall guard (must be adjacent per Rulebook §Targeting)
+      if (!TileSystem.isSquareAdjacent(hero.position, monster.position, state.tiles)) return;
 
       // Bug 2: Hero basic attack: use hero's actual damage stat
       const attackBonus = hero.attackBonus ?? 0;
@@ -224,7 +240,8 @@ export const createCombatSlice: StateCreator<GameStore, [], [], CombatSlice> = (
       }
 
       if (currentMonster.hp - result.damage <= 0) {
-        SoundLibrary.Combat.death();
+        SoundLibrary.Combat.death(currentMonster.monsterType || currentMonster.name);
+        SoundLibrary.Music.combatWin();
         runningState = addLogEntry(
           runningState,
           `💀 ${currentMonster.name} is defeated! +1 XP added to Experience Pile.`,

@@ -1958,7 +1958,16 @@ export class TreasureSystem {
       runningState = {
         ...runningState,
         monsters: updatedMonsters,
-        experiencePile: [...runningState.experiencePile, cleanXpCardId]
+        experiencePile: [...runningState.experiencePile, cleanXpCardId],
+        defeatedVillainIds: (
+          m.isBoss ||
+          m.monsterType === 'Villain' ||
+          m.id.startsWith('villain_') ||
+          m.id.startsWith('boss_') ||
+          ['monster_strahd', 'monster_klak', 'monster_werewolf', 'monster_flesh_golem', 'monster_zombie_dragon', 'monster_howling_hag', 'monster_young_vampire', 'monster_gravestorm'].some(v => m.id.startsWith(v))
+        ) && !(runningState.defeatedVillainIds || []).includes(m.id)
+          ? [...(runningState.defeatedVillainIds || []), m.id]
+          : (runningState.defeatedVillainIds || [])
       };
       
       runningState = addLogEntry(
@@ -1966,6 +1975,39 @@ export class TreasureSystem {
         `💀 ${m.name} is defeated! Added ${cleanXpCardId} to the experience pile (+${m.experienceValue || 1} XP).`,
         'system'
       );
+
+      // Scenario 4: Award Crown Shard when defeating a boss in the Crown scenario
+      const isCrownScenario = runningState.activeScenario?.id === 's4' ||
+                              runningState.activeScenario?.id === 'adventure_04' ||
+                              (runningState.activeScenario?.objectives || []).some(o => o.targetAttribute === 'crown_shard');
+      const isBossMonster = Boolean(
+        m.isBoss ||
+        m.monsterType === 'Villain' ||
+        m.id.startsWith('villain_') ||
+        m.id.startsWith('boss_') ||
+        ['monster_strahd', 'monster_klak', 'monster_werewolf', 'monster_flesh_golem', 'monster_zombie_dragon', 'monster_howling_hag', 'monster_young_vampire', 'monster_gravestorm'].some(v => m.id.startsWith(v))
+      );
+
+      if (isCrownScenario && isBossMonster && currentHero) {
+        const totalShards = runningState.heroes.reduce((sum, h) =>
+          sum + (h.items || []).filter(itemId => itemId.startsWith('item_crown_shard')).length, 0
+        );
+        if (totalShards < 3) {
+          const nextShardNumber = totalShards + 1;
+          const shardItemId = `item_crown_shard_${nextShardNumber}`;
+          runningState = {
+            ...runningState,
+            heroes: runningState.heroes.map(h =>
+              h.id === currentHero.id ? { ...h, items: [...(h.items || []), shardItemId] } : h
+            )
+          };
+          runningState = addLogEntry(
+            runningState,
+            `👑 ${currentHero.name} claims Crown Shard (${nextShardNumber}/3) from the defeated ${m.name}!`,
+            'action'
+          );
+        }
+      }
 
       // Draw treasure card if it's the first monster defeated this turn and a hero did it
       // Only draw treasure for the first defeated monster per turn (rulebook: one treasure per turn)

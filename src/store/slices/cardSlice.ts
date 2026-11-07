@@ -51,13 +51,15 @@ export const createCardSlice: StateCreator<GameStore, [], [], CardSlice> = (set,
             card.id.startsWith('wizard_') ||
             card.id.startsWith('cleric_')
           ) {
-            SoundLibrary.Combat.spell();
+            SoundLibrary.Combat.spell(card.name || card.id);
           }
 
           const defeatedBefore = state.monsters.filter(m => m.isDefeated || m.hp <= 0).length;
           const defeatedAfter = result.newState.monsters.filter(m => m.isDefeated || m.hp <= 0).length;
           if (defeatedAfter > defeatedBefore) {
-            SoundLibrary.Combat.death();
+            const newlyDefeated = result.newState.monsters.find(m => (m.isDefeated || m.hp <= 0) && !state.monsters.find(oldM => oldM.id === m.id && (oldM.isDefeated || oldM.hp <= 0)));
+            SoundLibrary.Combat.death(newlyDefeated?.monsterType || newlyDefeated?.name);
+            SoundLibrary.Music.combatWin();
           }
 
           const updatedState = addLogEntry(result.newState, {

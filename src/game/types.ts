@@ -394,6 +394,8 @@ export interface Objective {
   targetIds?: string[]
   targetAttribute?: string
   targetType?: string
+  targetEntityId?: string
+  targetPositionId?: string
   count?: number
   currentCount?: number
   [key: string]: unknown
@@ -481,6 +483,8 @@ export interface GameState {
   unplacedCoffinTokens?: { id: string; name: string; isStrahds: boolean }[];
   tomeOfStrahdItemStack?: string[];
   tomeOfStrahdVillainStack?: string[];
+  timeTokensRemoved?: number;
+  adventurerEscorted?: boolean;
 
   // Encounter card in villain phase
   pendingEncounter?: boolean; // Whether an encounter draw is pending for this villain phase
@@ -706,6 +710,7 @@ export type TokenType =
   | 'adventure'    // Adventure tokens
   | 'misc'         // Miscellaneous tokens
   | 'brazier'      // Brazier tokens (Scenario 2)
+  | 'time_token'   // Time tokens (Scenario 8)
 
 export interface GameToken {
   id: string

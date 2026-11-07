@@ -163,11 +163,11 @@ export class ScenarioManager {
 
   private static handleArcaneCircleReveal(state: GameState): GameState {
     // Spawn Gravestorm on the Arcane Circle
-    const gravestormData = DataLoader.getInstance().getMonsterById('villain_gravestorm');
+    const gravestormData = DataLoader.getInstance().getMonsterById('monster_gravestorm');
     const stateWithGravestorm = gravestormData
       ? ScenarioManager.spawnLairVillain(state, {
           lairTileId: 'named_arcane_circle',
-          villainMonsterId: 'villain_gravestorm',
+          villainMonsterId: gravestormData.id,
           villainName: 'Gravestorm the Dracolich'
         })
       : state;
@@ -199,6 +199,21 @@ export class ScenarioManager {
         {
           ...stateWithGravestorm,
           tiles: [...stateWithGravestorm.tiles, labTile],
+          monsters: (() => {
+            const p = DataLoader.getInstance().getMonsterById('monster_gravestorms_phylactery');
+            if (!p) return stateWithGravestorm.monsters;
+            return [
+              ...stateWithGravestorm.monsters,
+              {
+                ...p,
+                id: 'monster_gravestorms_phylactery',
+                position: { x: labX, z: labZ, sqX: labTile.boneSquare?.sqX ?? 1, sqZ: labTile.boneSquare?.sqZ ?? 1 },
+                isDefeated: false,
+                ownedByHeroId: null,
+                hasActivated: false,
+              }
+            ];
+          })(),
           laboratoryRevealed: true
         },
         '🔮 The Arcane Circle pulses with energy! Gravestorm has been summoned!',
@@ -220,13 +235,13 @@ export class ScenarioManager {
     return objectives.every(obj => obj.isCompleted);
   }
 
-  public static checkDefeat(gameState: GameState): boolean {
+  public static checkDefeat(gameState: GameState, isTurnStart: boolean = false): boolean {
     const allNonEscapedDead = gameState.heroes.every(h => h.escaped || h.hp <= 0);
     const noSurges = gameState.healingSurges <= 0;
     
     // Bug 5: A hero starting their turn at 0 HP with 0 surges remaining loses the game for everyone
     const currentHero = gameState.heroes.find(h => h.id === gameState.currentHeroId);
-    const currentHeroDeadNoSurges = !!(currentHero && currentHero.hp <= 0 && noSurges);
+    const currentHeroDeadNoSurges = isTurnStart && !!(currentHero && currentHero.hp <= 0 && noSurges);
 
     return (allNonEscapedDead && noSurges) || currentHeroDeadNoSurges;
   }

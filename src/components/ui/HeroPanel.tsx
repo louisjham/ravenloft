@@ -45,7 +45,7 @@ export const HeroPanel: React.FC = () => {
       ...gameState,
       healingSurges: gameState.healingSurges - 1,
       heroes: gameState.heroes.map(h => 
-        h.id === currentHero.id ? { ...h, hp: newHp, conditions: updatedConditions, hasUsedSurgeThisTurn: true } : h
+        h.id === currentHero.id ? { ...h, hp: newHp, conditions: updatedConditions, hasUsedSurgeThisTurn: true, isDefeated: false } : h
       )
     };
 

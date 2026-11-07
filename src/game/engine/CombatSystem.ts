@@ -205,6 +205,9 @@ export class CombatSystem {
    */
   public static applyAttackResultEffects<T extends Entity>(attacker: T, result: AttackResult): T {
     let updatedAttacker = { ...attacker };
+    if (result.roll === 20 || result.critical) {
+      (updatedAttacker as any).hasRolledNatural20ThisTurn = true;
+    }
     if (result.healAttacker && result.healAttacker > 0) {
       updatedAttacker = CombatSystem.applyHealing(updatedAttacker, result.healAttacker);
       if (isDev()) console.log(`${LOG_PREFIX} AttackResult triggered heal for ${attacker.name}: +${result.healAttacker} HP`);
@@ -243,8 +246,10 @@ export class CombatSystem {
 
     const clampedAmount = Math.max(0, actualAmount);
     const newHp = Math.max(0, entity.hp - clampedAmount);
+
     if (isDev()) console.log(`${LOG_PREFIX} ${entity.name} took ${entity.hp - newHp} damage (base: ${amount}), HP: ${newHp}/${entity.maxHp}`);
-    return { ...entity, hp: newHp };
+
+    return { ...entity, hp: newHp, isDefeated: newHp <= 0 };
   }
 
   /**
@@ -258,7 +263,8 @@ export class CombatSystem {
     }
     const newHp = Math.min(entity.maxHp, entity.hp + amount);
     if (isDev()) console.log(`${LOG_PREFIX} ${entity.name} healed ${newHp - entity.hp} HP, HP: ${newHp}/${entity.maxHp}`);
-    return { ...entity, hp: newHp };
+
+    return { ...entity, hp: newHp, isDefeated: newHp <= 0 };
   }
 
   /**

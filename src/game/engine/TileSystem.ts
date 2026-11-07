@@ -714,11 +714,89 @@ export class TileSystem {
    * BFS from a hero's position to find all squares reachable within `speed` steps.
    * Returns a Set of "tileId:sqX:sqZ" keys for highlighting movable squares.
    */
+  /**
+   * Evaluates whether two adjacent dungeon tiles share an open connection across edgeA.
+   * Pure function.
+   */
+  public static canCrossEdge(tileA: Tile, tileB: Tile, edgeA: 'north' | 'south' | 'east' | 'west'): boolean {
+    const connA = tileA.connections.find(c => c.edge === edgeA);
+    if (!connA || !connA.isOpen) return false;
+    if (connA.connectedTileId && connA.connectedTileId !== tileB.id) return false;
+    const edgeB = TileSystem.opposite(edgeA);
+    const connB = tileB.connections.find(c => c.edge === edgeB);
+    if (!connB || !connB.isOpen) return false;
+    if (connB.connectedTileId && connB.connectedTileId !== tileA.id) return false;
+    return true;
+  }
+
+  /**
+   * Evaluates whether two grid squares are adjacent per Castle Ravenloft rules:
+   * - Within 1 square distance (orthogonal or diagonal, 8 surrounding squares).
+   * - Not separated by a perimeter wall between tiles or a diagonal corner wall pinch.
+   * Pure function.
+   */
+  public static isSquareAdjacent(posA: Position, posB: Position, tiles: Tile[]): boolean {
+    const TS = GAME_CONSTANTS.TILE_SIZE_SQUARES;
+    const gAx = posA.x * TS + posA.sqX;
+    const gAz = posA.z * TS + posA.sqZ;
+    const gBx = posB.x * TS + posB.sqX;
+    const gBz = posB.z * TS + posB.sqZ;
+
+    const dx = gBx - gAx;
+    const dz = gBz - gAz;
+
+    // Must be in the 8 surrounding squares (not identical square, not > 1 square away)
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== 1) {
+      return false;
+    }
+
+    // Same tile: interior 4x4 squares are unobstructed
+    if (posA.x === posB.x && posA.z === posB.z) {
+      return true;
+    }
+
+    const tileA = tiles.find(t => t.x === posA.x && t.z === posA.z);
+    const tileB = tiles.find(t => t.x === posB.x && t.z === posB.z);
+    if (!tileA || !tileB) return false;
+
+    // Orthogonal step across tile boundary
+    if (dx === 0 || dz === 0) {
+      const edge: 'north' | 'south' | 'east' | 'west' =
+        dx > 0 ? 'east' : dx < 0 ? 'west' : dz > 0 ? 'south' : 'north';
+      return TileSystem.canCrossEdge(tileA, tileB, edge);
+    }
+
+    // Diagonal step across tile boundary
+    const corner1X = gAx + dx;
+    const corner1Z = gAz;
+    const corner2X = gAx;
+    const corner2Z = gAz + dz;
+
+    const c1TX = Math.floor(corner1X / TS);
+    const c1TZ = Math.floor(corner1Z / TS);
+    const c2TX = Math.floor(corner2X / TS);
+    const c2TZ = Math.floor(corner2Z / TS);
+
+    const c1Tile = tiles.find(t => t.x === c1TX && t.z === c1TZ);
+    const c2Tile = tiles.find(t => t.x === c2TX && t.z === c2TZ);
+
+    const c1EdgeBlocked = (c1TX !== posA.x || c1TZ !== posA.z) && (!c1Tile || !TileSystem.canCrossEdge(tileA, c1Tile, dx > 0 ? 'east' : 'west'));
+    const c2EdgeBlocked = (c2TX !== posA.x || c2TZ !== posA.z) && (!c2Tile || !TileSystem.canCrossEdge(tileA, c2Tile, dz > 0 ? 'south' : 'north'));
+
+    if (c1EdgeBlocked && c2EdgeBlocked) return false;
+
+    const path1 = !c1EdgeBlocked && c1Tile && TileSystem.canCrossEdge(c1Tile, tileB, dz > 0 ? 'south' : 'north');
+    const path2 = !c2EdgeBlocked && c2Tile && TileSystem.canCrossEdge(c2Tile, tileB, dx > 0 ? 'east' : 'west');
+
+    return Boolean(path1 || path2);
+  }
+
   public static getReachableSquares(
     position: Position,
     tiles: Tile[],
     speed: number,
-    blockedSquares: Set<string>
+    blockedSquares: Set<string>,
+    unendableSquares?: Set<string>
   ): Set<string> {
     const TS = GAME_CONSTANTS.TILE_SIZE_SQUARES;
     const tileSet = new Set(tiles.filter(t => t.isRevealed).map(t => `${t.x},${t.z}`));
@@ -734,23 +812,38 @@ export class TileSystem {
 
     const queue: { gx: number; gz: number; dist: number }[] = [{ gx: startGX, gz: startGZ, dist: 0 }];
     const directions = [
+      // 4 Orthogonal
       { dx: 1, dz: 0 }, { dx: -1, dz: 0 },
       { dx: 0, dz: 1 }, { dx: 0, dz: -1 },
+      // 4 Diagonal (Rulebook: diagonal movement allowed, counting squares)
+      { dx: 1, dz: 1 }, { dx: 1, dz: -1 },
+      { dx: -1, dz: 1 }, { dx: -1, dz: -1 },
     ];
+
+    const canCrossEdge = TileSystem.canCrossEdge;
 
     while (queue.length > 0) {
       const { gx, gz, dist } = queue.shift()!;
 
       if (dist > 0) {
-        const tx = Math.floor(gx / TS);
-        const tz = Math.floor(gz / TS);
-        const tile = tileMap.get(`${tx},${tz}`);
-        if (tile) {
-          result.add(`${tile.id}:${((gx % TS) + TS) % TS}:${((gz % TS) + TS) % TS}`);
+        const curKey = `${gx},${gz}`;
+        // May pass through a friendly hero's square, but cannot end movement there
+        if (!unendableSquares || !unendableSquares.has(curKey)) {
+          const tx = Math.floor(gx / TS);
+          const tz = Math.floor(gz / TS);
+          const tile = tileMap.get(`${tx},${tz}`);
+          if (tile) {
+            result.add(`${tile.id}:${((gx % TS) + TS) % TS}:${((gz % TS) + TS) % TS}`);
+          }
         }
       }
 
       if (dist >= speed) continue;
+
+      const curTX = Math.floor(gx / TS);
+      const curTZ = Math.floor(gz / TS);
+      const curTile = tileMap.get(`${curTX},${curTZ}`);
+      if (!curTile) continue;
 
       for (const dir of directions) {
         const ngx = gx + dir.dx;
@@ -763,6 +856,53 @@ export class TileSystem {
         const ntz = Math.floor(ngz / TS);
         if (!tileSet.has(`${ntx},${ntz}`)) continue;
         if (blockedSquares.has(nKey)) continue;
+
+        const nextTile = tileMap.get(`${ntx},${ntz}`);
+        if (!nextTile) continue;
+
+        // Check tile boundary / wall crossing
+        const isDiagonal = dir.dx !== 0 && dir.dz !== 0;
+
+        if (!isDiagonal) {
+          // Orthogonal step
+          if (ntx !== curTX || ntz !== curTZ) {
+            const edge: 'north' | 'south' | 'east' | 'west' =
+              dir.dx > 0 ? 'east' :
+              dir.dx < 0 ? 'west' :
+              dir.dz > 0 ? 'south' : 'north';
+            if (!canCrossEdge(curTile, nextTile, edge)) continue;
+          }
+        } else {
+          // Diagonal step: Rulebook "No diagonal move between two adjacent walls"
+          const corner1X = gx + dir.dx;
+          const corner1Z = gz;
+          const corner2X = gx;
+          const corner2Z = gz + dir.dz;
+
+          const corner1Key = `${corner1X},${corner1Z}`;
+          const corner2Key = `${corner2X},${corner2Z}`;
+
+          const c1TX = Math.floor(corner1X / TS);
+          const c1TZ = Math.floor(corner1Z / TS);
+          const c2TX = Math.floor(corner2X / TS);
+          const c2TZ = Math.floor(corner2Z / TS);
+
+          const c1Tile = tileMap.get(`${c1TX},${c1TZ}`);
+          const c2Tile = tileMap.get(`${c2TX},${c2TZ}`);
+
+          const c1Blocked = !c1Tile || blockedSquares.has(corner1Key) ||
+            ((c1TX !== curTX || c1TZ !== curTZ) && !canCrossEdge(curTile, c1Tile, dir.dx > 0 ? 'east' : 'west'));
+          const c2Blocked = !c2Tile || blockedSquares.has(corner2Key) ||
+            ((c2TX !== curTX || c2TZ !== curTZ) && !canCrossEdge(curTile, c2Tile, dir.dz > 0 ? 'south' : 'north'));
+
+          if (c1Blocked && c2Blocked) continue;
+
+          if (ntx !== curTX && ntz !== curTZ) {
+            const path1 = !c1Blocked && canCrossEdge(c1Tile!, nextTile, dir.dz > 0 ? 'south' : 'north');
+            const path2 = !c2Blocked && canCrossEdge(c2Tile!, nextTile, dir.dx > 0 ? 'east' : 'west');
+            if (!path1 && !path2) continue;
+          }
+        }
 
         visited.add(nKey);
         queue.push({ gx: ngx, gz: ngz, dist: dist + 1 });
