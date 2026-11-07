@@ -23,7 +23,9 @@ const _targetLocalQuat = new THREE.Quaternion();
 const _scratchEuler    = new THREE.Euler(0, 0, 0, 'YXZ');
 const _yAxis           = new THREE.Vector3(0, 1, 0);
 
-const DEFAULT_HUD_POS: [number, number, number] = [0, 0.10, 0.35];
+// Default placement: elevated above the board (45cm above table, 15cm behind center)
+// completely clears the player's view of the tabletop while remaining visible and reachable.
+const DEFAULT_HUD_POS: [number, number, number] = [0, 0.45, -0.15];
 const DEFAULT_HUD_ROT: [number, number, number] = [0, 0, 0];
 
 interface HUDButtonProps {
@@ -203,7 +205,7 @@ export const XRTabletopHUD3D: React.FC = () => {
 
     let source: XRGrabSource | null = null;
     if (isPresenting) {
-      source = resolveGrabSource(e, controllers, groupRef.current, 0.45);
+      source = resolveGrabSource(e, controllers, groupRef.current, 0.85);
       if (!source) return;
     }
 
